@@ -22,22 +22,33 @@ mkdir -p "$PKG_DIR"
 
 # Copy a packed tarball into node_modules under the name in its package.json.
 install_tarball() {
-  local tgz="$1" unpack
+  local tgz="$1" unpack name dest replaced
   unpack="$PKG_DIR/unpack-$(basename "$tgz" .tgz)"
   rm -rf "$unpack"
   mkdir -p "$unpack"
   tar xzf "$tgz" -C "$unpack"
 
-  local name
   name="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["name"])' "$unpack/package/package.json")"
-  local dest="$ROOT/node_modules/$name"
 
-  # rm -rf first: bun hardlinks packages from the store, so writing into the
-  # existing directory could corrupt the shared copy.
+  # Bun keeps two copies: a top-level entry and the real files in
+  # node_modules/.bun/<pkg>@<ver>+<hash>/node_modules/<pkg>. The bundler reads
+  # the store copy, so replacing only the top-level path changes nothing in the
+  # output binary.
+  replaced=0
+  dest="$ROOT/node_modules/$name"
   rm -rf "$dest"
   mkdir -p "$(dirname "$dest")"
   cp -a "$unpack/package" "$dest"
-  echo "  $name -> node_modules/$name"
+  replaced=$((replaced + 1))
+
+  for dest in "$ROOT"/node_modules/.bun/*/node_modules/"$name"; do
+    [ -d "$dest" ] || continue
+    rm -rf "$dest"
+    cp -a "$unpack/package" "$dest"
+    replaced=$((replaced + 1))
+  done
+
+  echo "  $name -> $replaced location(s)"
 }
 
 download() {
