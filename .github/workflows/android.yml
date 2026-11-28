@@ -122,6 +122,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          # Without OPENCODE_VERSION the script treats the git branch as the
+          # channel and stamps 0.0.0-<branch>-<run>, which then makes the TUI
+          # advertise preview builds. The fork ships the real CLI version.
+          export OPENCODE_VERSION="$(python3 -c 'import json;print(json.load(open("packages/cli/package.json"))["version"])')"
           # build.ts selects targets through OPENCODE_TARGET and reads the
           # output directory only from the --outdir=<path> form (it looks for
           # the "=" with startsWith), so the two-argument form is ignored.
@@ -176,6 +180,9 @@ jobs:
           set -euo pipefail
           version=$(python3 -c 'import json;print(json.load(open("packages/cli/package.json"))["version"])')
           tag="android-v${version}"
+          # A rerun for the same version must replace the old release instead of
+          # failing with "a release with the same tag name already exists".
+          gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$tag" artifacts/* \
             --repo "$GITHUB_REPOSITORY" \
             --title "$tag — opencode for Termux" \
