@@ -42,7 +42,9 @@ install_tarball() {
 
 download() {
   local repo="$1" pattern="$2"
-  gh release download "$TAG" --repo "$repo" --pattern "$pattern" --dir "$PKG_DIR"
+  # --clobber: two patterns can match the same asset (opentui-core-* matches the
+  # android tarball too), and gh refuses to overwrite without it.
+  gh release download "$TAG" --repo "$repo" --pattern "$pattern" --clobber --dir "$PKG_DIR"
 }
 
 # Any recent android release works: the tag only decides which build is used,
@@ -56,9 +58,8 @@ fi
 [ -n "$TAG" ] || { echo "::error::no android release in the opentui fork"; exit 1; }
 echo "opentui release: $TAG"
 
-download eduardo191-star/opentui 'opentui-core-*.tgz'
-download eduardo191-star/opentui 'opentui-core-android-arm64-*.tgz'
-for tgz in "$PKG_DIR"/opentui-core-*.tgz; do
+download eduardo191-star/opentui 'opentui-core*.tgz'
+for tgz in "$PKG_DIR"/opentui-core*.tgz; do
   install_tarball "$tgz"
 done
 
