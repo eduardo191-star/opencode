@@ -117,17 +117,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # build.ts selects targets through OPENCODE_TARGET; the artifact is
-          # named cli-<target>, so the binary lands in cli-android-arm64/bin.
+          # build.ts selects targets through OPENCODE_TARGET and reads the
+          # output directory only from the --outdir=<path> form (it looks for
+          # the "=" with startsWith), so the two-argument form is ignored.
+          # The artifact is named cli-<target>, hence cli-android-arm64/bin.
           export OPENCODE_TARGET=android-arm64
-          bun run --cwd packages/cli build --skip-install --outdir "$GITHUB_WORKSPACE/dist/android-arm64"
+          bun run --cwd packages/cli build --skip-install --outdir="$GITHUB_WORKSPACE/dist/android-arm64"
 
       - name: Verify the binary
         shell: bash
         run: |
           set -euo pipefail
           bin="dist/android-arm64/cli-android-arm64/bin/opencode"
-          test -f "$bin" || { echo "::error::binary not produced"; ls -R dist | head -40; exit 1; }
+          test -f "$bin" || { echo "::error::binary not produced"; ls -R "$GITHUB_WORKSPACE/dist" | head -40; exit 1; }
           readelf="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
           "$readelf" -h "$bin" | grep -q "AArch64" || { echo "::error::not aarch64"; exit 1; }
           needed=$("$readelf" -d "$bin" | sed -n 's/.*Shared library: \[\(.*\)\]/\1/p' | sort -u)
