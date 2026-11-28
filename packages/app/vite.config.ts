@@ -2,8 +2,8 @@ import { sentryVitePlugin } from "@sentry/vite-plugin"
 import { fileURLToPath } from "node:url"
 import { defineConfig, type Plugin, type UserConfig } from "vite"
 import desktopPlugin, { channel } from "./vite.js"
-import { icons } from "./vite.icons"
-import { serviceWorker } from "./vite.pwa"
+import { icons } from "./vite.icons.ts"
+import { serviceWorker } from "./vite.pwa.ts"
 
 const sentry =
   process.env.SENTRY_AUTH_TOKEN && process.env.SENTRY_ORG && process.env.SENTRY_PROJECT
@@ -39,7 +39,16 @@ const testFixtureInput = [
   "e2e/utils/windows-menu.html",
 ]
 
-const build: UserConfig["build"] = { assetsDir: "_assets", target: "esnext", sourcemap: true }
+const build: UserConfig["build"] = {
+  assetsDir: "_assets",
+  target: "esnext",
+  // ::highlight() is the CSS Custom Highlight API (Chrome 105+, Safari 17.2+).
+  // The CSS optimizer only accepts it when the target is new enough, and
+  // build.target does not carry over to CSS, so it defaults to something old
+  // and reports all 12 highlight rules as unknown pseudo-elements.
+  cssTarget: ["chrome120", "safari17.2"],
+  sourcemap: true,
+}
 
 if (process.env.VITE_OPENCODE_TEST_FIXTURES === "1") build.rolldownOptions = { input: testFixtureInput }
 
