@@ -98,7 +98,7 @@ jobs:
           set -euo pipefail
           # @opentui/core needs libopentui.so for process.platform "android".
           gh release download --repo eduardo191-star/opentui --pattern 'opentui-core-android-arm64-*.tgz' --dir "$RUNNER_TEMP/pkg"
-          gh release download --repo eduardo191-star/watcher --pattern 'parcel-watcher-android-arm64-*.tgz' --dir "$RUNNER_TEMP/pkg"
+          gh release download --repo eduardo191-star/watcher --pattern 'watcher-android-arm64-*.tgz' --dir "$RUNNER_TEMP/pkg"
           test -n "$(find "$RUNNER_TEMP/pkg" -name '*.tgz' | head -1)"
           # Extract into the exact paths the runtime resolves, without touching
           # the lockfile (these forks are not on npm).
