@@ -19,7 +19,8 @@ BIN="${1:-$ROOT/dist/android-arm64/cli-android-arm64/bin/opencode}"
 STAGE="$ROOT/artifacts/npm"
 REGISTRY="${NPM_REGISTRY:-https://registry.npmjs.org/}"
 
-: "${NODE_AUTH_TOKEN:?NODE_AUTH_TOKEN is required to publish}"
+: "${NODE_AUTH_TOKEN:=${NPM_TOKEN:-}}"
+: "${NODE_AUTH_TOKEN:?NODE_AUTH_TOKEN (or NPM_TOKEN) is required to publish}"
 test -f "$BIN" || { echo "error: binary not found at $BIN" >&2; exit 1; }
 
 version="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "$ROOT/packages/cli/package.json")"
