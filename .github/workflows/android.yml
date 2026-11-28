@@ -94,24 +94,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          # @opentui/core needs libopentui.so for process.platform "android".
-          gh release download --repo eduardo191-star/opentui --pattern 'opentui-core-android-arm64-*.tgz' --dir "$RUNNER_TEMP/pkg"
-          gh release download --repo eduardo191-star/watcher --pattern 'watcher-android-arm64-*.tgz' --dir "$RUNNER_TEMP/pkg"
-          test -n "$(find "$RUNNER_TEMP/pkg" -name '*.tgz' | head -1)"
-          # Extract into the exact paths the runtime resolves, without touching
-          # the lockfile (these forks are not on npm).
-          for tgz in "$RUNNER_TEMP/pkg"/*.tgz; do
-            echo "installing $(basename "$tgz")"
-            rm -rf "$RUNNER_TEMP/pkg/x" && mkdir -p "$RUNNER_TEMP/pkg/x"
-            tar xzf "$tgz" -C "$RUNNER_TEMP/pkg/x"
-            name=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["name"])' "$RUNNER_TEMP/pkg/x/package/package.json")
-            dest="node_modules/$(echo "$name" | sed 's#@\([^/]*\)/#\1__#')"
-            rm -rf "$dest" && mkdir -p "$dest"
-            cp -a "$RUNNER_TEMP/pkg/x/package/." "$dest/"
-          done
-          ls node_modules/@opentui__core-android-arm64 2>/dev/null || ls node_modules | head
+        run: bash .github/scripts/install-bionic-packages.sh
 
       - name: Build opencode (android arm64)
         shell: bash
