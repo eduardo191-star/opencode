@@ -11,6 +11,14 @@ import { RetainedImage } from "./retained-image"
 import { action, parseReleaseVersion, type Policy } from "./updater-action"
 import { errorMessage } from "../util/error"
 
+// This build is the Bionic/Termux fork (eduardo191-star/opencode). Update
+// checks must describe THIS fork's releases, not upstream's opencode.ai
+// service, otherwise the TUI advertises versions this binary cannot install.
+// Both the repo and the full endpoint are overridable for testing.
+const UPDATE_REPO = process.env.OPENCODE_UPDATE_REPO ?? "eduardo191-star/opencode"
+const UPDATE_API =
+  process.env.OPENCODE_UPDATE_API ?? `https://api.github.com/repos/${UPDATE_REPO}/releases/latest`
+
 export const methods = ["curl", "npm", "pnpm", "bun", "yarn", "vp", "brew", "winget"] as const
 
 export type Method = (typeof methods)[number]
@@ -313,7 +321,6 @@ const make = Effect.gen(function* () {
   }
 
   const release = Effect.fnUntraced(function* (method?: Method) {
-    const distribution = method === "brew" ? "homebrew" : "npm"
     // Homebrew Core builds its formula on its own schedule, so the tap release does not describe it.
     const core = method === "brew" && installedFormula === "opencode"
     const response = yield* Effect.tryPromise({
@@ -321,7 +328,7 @@ const make = Effect.gen(function* () {
         fetch(
           core
             ? "https://formulae.brew.sh/api/formula/opencode.json"
-            : `https://opencode.ai/update/api/${encodeURIComponent(channel)}/${encodeURIComponent(OPENCODE_ARTIFACT)}/${distribution}?current=${encodeURIComponent(OPENCODE_VERSION)}`,
+            : UPDATE_API,
           {
             signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
           },
@@ -344,19 +351,29 @@ const make = Effect.gen(function* () {
           retry: "Try again in a few minutes.",
         }),
       )
-    const data: { version?: string; metadata?: { package?: string }; versions?: { stable?: string } } =
-      yield* Effect.tryPromise({
-        try: () => response.json(),
-        catch: (cause) =>
-          new UpgradeError(
-            {
-              title: "Could not read the OpenCode update information",
-              detail: errorDetail(cause),
-              retry: "Try again in a few minutes.",
-            },
-            { cause },
-          ),
-      })
+    const data: {
+      version?: string
+      metadata?: { package?: string }
+      versions?: { stable?: string }
+      tag_name?: string
+    } = yield* Effect.tryPromise({
+      try: () => response.json(),
+      catch: (cause) =>
+        new UpgradeError(
+          {
+            title: "Could not read the OpenCode update information",
+            detail: errorDetail(cause),
+            retry: "Try again in a few minutes.",
+          },
+          { cause },
+        ),
+    })
+    // GitHub releases (this fork) expose tag_name; the opencode.ai service
+    // exposes version + metadata.package. Normalise both to one shape.
+    if (data.tag_name) {
+      data.version = String(data.tag_name).replace(/^v/, "")
+      data.metadata = { package: data.metadata?.package ?? "@opencode/cli" }
+    }
     const version = core ? data.versions?.stable : data.version
     const packageName = core ? "opencode" : data.metadata?.package
     if (!version || !packageName)

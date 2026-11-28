@@ -233,6 +233,37 @@ export const nativeLayer = Layer.effect(
             ),
           )
         }
+        // Android has no @parcel/watcher build, and there the recursive watch
+        // covers tree refreshes: the directory branch would otherwise end with
+        // a "backend not supported" error and no events at all.
+        if (process.platform === "android") {
+          const directory = input.target
+          const ignored = input.ignore.map((entry) => path.resolve(directory, entry))
+          return Effect.try({
+            try: () =>
+              watch(directory, { recursive: true }, (_event, file) => {
+                // A recursive watch also reports trees under the target, so the
+                // ignored prefixes must be filtered here rather than by native.
+                if (!file) return
+                const changed = path.join(directory, file)
+                if (ignored.some((entry) => changed === entry || changed.startsWith(entry + path.sep))) return
+                input.publish({ path: changed, type: "update" })
+              }),
+            catch: (error) => error,
+          }).pipe(
+            Effect.map((subscription): Subscription => {
+              subscription.on("error", (error: unknown) =>
+                runFork(Effect.logError("watcher callback failed", { path: directory, error })),
+              )
+              return { unsubscribe: () => Promise.resolve(subscription.close()), backend: "node" }
+            }),
+            Effect.catch((error) =>
+              isRecord(error) && error.code === "ENOENT"
+                ? Effect.undefined
+                : Effect.logError("failed to watch directory", { path: directory, error }).pipe(Effect.as(undefined)),
+            ),
+          )
+        }
         return subscribeDirectory(watcher(), getBackend(), input.target, input.ignore, input.publish, runFork)
       },
     })

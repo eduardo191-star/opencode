@@ -55,6 +55,11 @@ const allTargets: {
   { os: "win32", arch: "arm64" },
   { os: "win32", arch: "x64" },
   { os: "win32", arch: "x64", avx2: false },
+  // Bionic: Termux reports android/arm64 and Bun compiles with its own
+  // bun-linux-arm64-android target. Kept at the end so `--single` on a desktop
+  // host still selects its own platform/arch pair first.
+  { os: "android", arch: "arm64" },
+  { os: "android", arch: "x64" },
 ]
 
 const targets =
@@ -160,15 +165,17 @@ export default { path: file, version: ${JSON.stringify(opencodePty.version)}, sh
     name: "parcel-watcher-binding",
     setup(build) {
       build.onLoad({ filter: /filesystem[/\\]watcher-binding\.ts$/ }, () => ({
-        contents: `export default () => require(${JSON.stringify(parcelWatcherPackage)})`,
+        // @parcel/watcher ships no Bionic build: Android falls back to the
+        // binding's own undefined, which makes watcher.ts use fs.watch only.
+        contents: item.os === "android" ? "export default () => undefined" : `export default () => require(${JSON.stringify(parcelWatcherPackage)})`,
         loader: "js",
       }))
     },
   }
-  // The machine link's Iroh binding: this target's native package is embedded, and a target with none (Intel Macs)
-  // gets `undefined`, which the server takes as Iroh being unavailable.
+  // The machine link's Iroh binding: this target's native package is embedded, and a target with none (Intel Macs,
+  // Android/Bionic) gets `undefined`, which the server takes as Iroh being unavailable.
   const irohPackage =
-    item.os === "darwin" && item.arch === "x64"
+    (item.os === "darwin" && item.arch === "x64") || item.os === "android"
       ? undefined
       : `@number0/iroh-${item.os}-${item.arch}${item.os === "linux" ? `-${item.abi === "musl" ? "musl" : "gnu"}` : item.os === "win32" ? "-msvc" : ""}`
   const irohBindingPlugin: BunPlugin = {
@@ -209,7 +216,7 @@ export default { path: file, version: ${JSON.stringify(opencodePty.version)}, sh
       autoloadDotenv: false,
       autoloadTsconfig: true,
       autoloadPackageJson: true,
-      target: target.replace(binary, "bun") as Bun.Build.CompileTarget,
+      target: compileTarget(item) as Bun.Build.CompileTarget,
       ...(executablePath ? { executablePath } : {}),
       outfile: path.join(outdir, name, "bin", binary),
       execArgv: [
@@ -230,6 +237,8 @@ export default { path: file, version: ${JSON.stringify(opencodePty.version)}, sh
       OPENCODE_LIBC: item.os === "linux" ? `'${item.abi ?? "glibc"}'` : "undefined",
       // FFF_LIBC selects the fff native lib variant: "musl" or "gnu".
       FFF_LIBC: item.os === "linux" ? `'${item.abi ?? "gnu"}'` : "undefined",
+      // Bionic has no libc variant, so OPENTUI_LIBC stays unset on Android and
+      // @opentui/core picks @opentui/core-android-<arch> from process.platform.
       ...(item.os === "linux" ? { "process.env.OPENTUI_LIBC": JSON.stringify(item.abi ?? "glibc") } : {}),
     },
   })
@@ -263,16 +272,10 @@ async function compileExecutable(item: (typeof allTargets)[number]) {
   const release = process.env.BUN_COMPILE_RELEASE
   if (!release) return
 
-  const platform = item.os === "win32" ? "windows" : item.os
-  const name = [
-    "bun",
-    platform,
-    item.arch === "arm64" ? "aarch64" : item.arch,
-    item.abi,
-    item.avx2 === false ? "baseline" : undefined,
-  ]
-    .filter(Boolean)
-    .join("-")
+  // Bun publishes each binary under exactly the target string it accepts, so
+  // the release asset name is compileTarget(): "bun-linux-aarch64-android",
+  // not "bun-android-aarch64".
+  const name = compileTarget(item)
   const cache = path.join(outdir, ".bun", release)
   const executable = path.join(cache, name, item.os === "win32" ? "bun.exe" : "bun")
   if (await Bun.file(executable).exists()) return executable
@@ -358,4 +361,14 @@ function targetName(item: (typeof allTargets)[number]) {
   ]
     .filter(Boolean)
     .join("-")
+}
+
+/**
+ * The Bun compile target string. Android is not `bun-android-arm64`: Bun names
+ * the OS linux and puts bionic last, so the artifact is bun-linux-aarch64-android.
+ */
+function compileTarget(item: (typeof allTargets)[number]) {
+  const arch = item.arch === "arm64" ? "aarch64" : item.arch
+  if (item.os === "android") return `bun-linux-${arch}-android`
+  return targetName(item).replace(binary, "bun")
 }
