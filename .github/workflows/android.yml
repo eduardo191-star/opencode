@@ -115,6 +115,11 @@ jobs:
 
       - name: Build opencode (android arm64)
         shell: bash
+        env:
+          # build.ts resolves the Bun release through the GitHub API with
+          # GH_TOKEN/GITHUB_TOKEN. Unauthenticated calls are rate limited per
+          # IP and the shared runner hit a 403, so the token is injected here.
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           # build.ts selects targets through OPENCODE_TARGET and reads the
