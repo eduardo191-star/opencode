@@ -5,12 +5,13 @@ name: android
 # Pipeline:
 #   1. cmdline-tools zip -> sdkmanager
 #   2. sdkmanager installs platform-tools, platforms;android-N, ndk, cmake
-#   3. the forked @opentui/core and @parcel/watcher Android artifacts are
-#      installed from the forks' releases
+#   3. the forked @opentui/core and @parcel/watcher Android packages are
+#      installed from the npm registry, under the @eduardo191labs org
 #   4. Bun 1.4.5 compiles the CLI with its own bionic target
 #      (bun-linux-aarch64-android), so there is no libc shim
-#   5. the binary is verified as AArch64 ELF with only bionic NEEDED entries
-#      and packed for Termux
+#   5. the binary is verified as AArch64 ELF with only bionic NEEDED entries,
+#      packed for Termux and published to npm as
+#      @eduardo191labs/opencode-android-arm64
 #
 # Runs on an x86_64 runner: Bun's compile target is chosen explicitly, so the
 # host architecture does not matter.
@@ -93,8 +94,12 @@ jobs:
       - name: Install the Bionic native packages
         shell: bash
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash .github/scripts/install-bionic-packages.sh
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
+        run: |
+          set -euo pipefail
+          echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" > "$HOME/.npmrc"
+          bash .github/scripts/install-bionic-packages.sh
 
       - name: Build opencode (android arm64)
         shell: bash
@@ -170,3 +175,14 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --title "$tag — opencode for Termux" \
             --notes "opencode ${version} for aarch64 Bionic (Termux), built with Bun $BUN_VERSION and NDK $ANDROID_NDK_VERSION (API $ANDROID_API_LEVEL)."
+
+      - name: Publish to npm (@eduardo191labs)
+        if: ${{ inputs.publish_release }}
+        shell: bash
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
+        run: |
+          set -euo pipefail
+          echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" > "$HOME/.npmrc"
+          bash .github/scripts/publish-npm.sh "$GITHUB_WORKSPACE/dist/android-arm64/cli-android-arm64/bin/opencode"
