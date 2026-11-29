@@ -3,6 +3,7 @@
 import { $ } from "bun"
 import { createHash } from "node:crypto"
 import { mkdir, rm } from "fs/promises"
+import { existsSync, readdirSync } from "node:fs"
 import path from "path"
 import { Script } from "@opencode/script"
 import { embed } from "@opencode/script/highlights"
@@ -150,6 +151,27 @@ export default { path: file, version: ${JSON.stringify(opencodePty.version)}, sh
       }))
     },
   }
+  // Bun only embeds `with { type: "file" }` imports that appear in the entry build graph. The import inside the
+  // published @opentui/core-android-<arch> package's index.bun.js (`await import("./libopentui.so", ...)`) is not
+  // followed, so the compiled binary ends up without libopentui and the TUI fails to find it. Intercept the module
+  // here and emit the same static file import the pty plugin uses: the .so gets embedded and the default export
+  // becomes an absolute /$bunfs/root/... path at runtime.
+  const opentuiLibDir = path.join(process.cwd(), "node_modules", `@opentui/core-android-${item.arch}`)
+  const opentuiLibFile = existsSync(opentuiLibDir)
+    ? readdirSync(opentuiLibDir).find((f) => f === "libopentui.so" || f === "opentui.so" || f === "libopentui.dll" || f === "opentui.dylib")
+    : undefined
+  const opentuiNativePlugin: BunPlugin = {
+    name: "opentui-native-library",
+    setup(build) {
+      build.onLoad({ filter: /@opentui[/\\]core-android-[^/\\]+[/\\]index\.bun\.js$/ }, () => ({
+        loader: "js",
+        contents: opentuiLibFile
+          ? `import file from ${JSON.stringify(path.join(opentuiLibDir, opentuiLibFile))} with { type: "file" }
+export default file`
+          : "export default undefined",
+      }))
+    },
+  }
   const simulationInputs = new Set<string>()
   const simulationGraphPlugin: BunPlugin = {
     name: "opencode-simulation-graph",
@@ -200,6 +222,7 @@ export default { path: file, version: ${JSON.stringify(opencodePty.version)}, sh
       parcelWatcherPlugin,
       irohBindingPlugin,
       opencodePtyPlugin,
+      opentuiNativePlugin,
       pluginRuntimePlugin,
       wsReexportPlugin,
       simulationGraphPlugin,
